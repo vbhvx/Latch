@@ -1,3 +1,4 @@
+import type pg from "pg";
 import { pool } from "../db/pool.js";
 import { withTransaction } from "../db/transaction.js";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors/app-error.js";
@@ -7,6 +8,15 @@ import { taskRepository, type Task } from "../repositories/task.repository.js";
 import type { User } from "../repositories/user.repository.js";
 import { workspaceRepository } from "../repositories/workspace.repository.js";
 import type { CreateTaskInput, ListTasksQuery, UpdateTaskInput } from "../schemas/task.schema.js";
+
+/**
+ * Runs a task read as the given user. Row-level security filters `tasks` by the transaction-scoped
+ * `app.current_user_id`, so a read without that context returns zero rows under a role RLS applies to
+ * (the runtime `latch_app` role). Writes already pass `userIdContext`; reads must too.
+ */
+function readAs<T>(user: User, work: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+  return withTransaction(pool, work, { userIdContext: user.id, readOnly: true });
+}
 
 export const taskService = {
   /**
@@ -62,15 +72,17 @@ export const taskService = {
         throw new NotFoundError("Workspace not found.");
       }
 
-      const { tasks, total } = await taskRepository.findTasks(pool, {
-        workspaceId: query.workspaceId,
-        status: query.status,
-        search: query.search,
-        sortBy: query.sortBy,
-        sortOrder: query.sortOrder,
-        limit: query.limit,
-        offset: query.offset,
-      });
+      const { tasks, total } = await readAs(user, (client) =>
+        taskRepository.findTasks(client, {
+          workspaceId: query.workspaceId,
+          status: query.status,
+          search: query.search,
+          sortBy: query.sortBy,
+          sortOrder: query.sortOrder,
+          limit: query.limit,
+          offset: query.offset,
+        })
+      );
 
       return { tasks, total, limit: query.limit, offset: query.offset };
     }
@@ -82,15 +94,17 @@ export const taskService = {
     }
 
     const permittedWorkspaceIds = userWorkspaces.map((w) => w.workspace.id);
-    const { tasks, total } = await taskRepository.findTasks(pool, {
-      workspaceIds: permittedWorkspaceIds,
-      status: query.status,
-      search: query.search,
-      sortBy: query.sortBy,
-      sortOrder: query.sortOrder,
-      limit: query.limit,
-      offset: query.offset,
-    });
+    const { tasks, total } = await readAs(user, (client) =>
+      taskRepository.findTasks(client, {
+        workspaceIds: permittedWorkspaceIds,
+        status: query.status,
+        search: query.search,
+        sortBy: query.sortBy,
+        sortOrder: query.sortOrder,
+        limit: query.limit,
+        offset: query.offset,
+      })
+    );
 
     return { tasks, total, limit: query.limit, offset: query.offset };
   },
@@ -99,7 +113,7 @@ export const taskService = {
    * Retrieve a specific task if user is authorized.
    */
   async getTask(user: User, taskId: string): Promise<Task> {
-    const task = await taskRepository.findById(pool, taskId);
+    const task = await readAs(user, (client) => taskRepository.findById(client, taskId));
     if (!task) {
       throw new NotFoundError("Task not found.");
     }
@@ -121,7 +135,7 @@ export const taskService = {
    * Update a task with Optimistic Concurrency Control (version checking).
    */
   async updateTask(user: User, taskId: string, input: UpdateTaskInput): Promise<Task> {
-    const task = await taskRepository.findById(pool, taskId);
+    const task = await readAs(user, (client) => taskRepository.findById(client, taskId));
     if (!task) {
       throw new NotFoundError("Task not found.");
     }
@@ -193,7 +207,7 @@ export const taskService = {
    * Soft-delete a task.
    */
   async deleteTask(user: User, taskId: string): Promise<void> {
-    const task = await taskRepository.findById(pool, taskId);
+    const task = await readAs(user, (client) => taskRepository.findById(client, taskId));
     if (!task) {
       throw new NotFoundError("Task not found.");
     }

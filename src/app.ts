@@ -1,10 +1,10 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
 import crypto from "node:crypto";
 import fastifyCookie from "@fastify/cookie";
 import fastifyCors from "@fastify/cors";
 import fastifyHelmet from "@fastify/helmet";
 import fastifyRateLimit from "@fastify/rate-limit";
 import fastifySwagger from "@fastify/swagger";
-import fastifySwaggerUi from "@fastify/swagger-ui";
 import fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
 import { env } from "./config/env.js";
 import { httpRequestDuration } from "./lib/metrics.js";
@@ -132,12 +132,17 @@ export function buildApp(opts: FastifyServerOptions = {}): FastifyInstance {
   });
 
   if (env.ENABLE_DOCS) {
-    app.register(fastifySwaggerUi, {
-      routePrefix: "/docs",
-      uiConfig: {
-        docExpansion: "list",
-        deepLinking: true,
-      },
+    // Lazy import: @fastify/swagger-ui pulls in ESM-only deps that Vercel's CJS loader rejects,
+    // so deployments with ENABLE_DOCS=false must never load it.
+    app.register(async (docs) => {
+      const { default: fastifySwaggerUi } = await import("@fastify/swagger-ui");
+      await docs.register(fastifySwaggerUi, {
+        routePrefix: "/docs",
+        uiConfig: {
+          docExpansion: "list",
+          deepLinking: true,
+        },
+      });
     });
   }
 
@@ -152,4 +157,14 @@ export function buildApp(opts: FastifyServerOptions = {}): FastifyInstance {
   app.register(taskRoutes, { prefix: "/api/v1" });
 
   return app;
+}
+
+// Vercel entrypoint: forwards each request to a lazily built Fastify instance.
+// Long-running hosts use src/server.ts instead.
+let vercelApp: FastifyInstance | undefined;
+
+export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  vercelApp ??= buildApp();
+  await vercelApp.ready();
+  vercelApp.server.emit("request", req, res);
 }
