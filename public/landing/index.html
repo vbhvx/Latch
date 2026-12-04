@@ -284,6 +284,17 @@
     footer.closing { --hm: 2; }
   }
 </style>
+<style id="tone-60-30-10">
+/* 60-30-10: the ground (--bg) holds ~60%, ink, surface and the dark band ~30%, the accent ~10%:
+   one headline phrase, the buttons, links, one full accent band and the closing word. */
+.hl { color: var(--p-accent); }
+.footer--dark .hl, .ground-inverse .hl { color: var(--p-accent); background: none; }
+.link { color: var(--p-accent); }
+.ground-brand .link { color: var(--ink); }
+.footer--dark .close__word { color: var(--p-accent); }
+.ground-brand .btn--primary { box-shadow: none; }
+.footer--dark .link, .ground-inverse .link { color: var(--ink); }
+</style>
 </head>
 <body>
 <!-- type: software
@@ -352,7 +363,7 @@
     <div class="wrap">
       <div class="hero-text grid hero__grid">
         <div class="span-3">
-          <h1 id="hero-h">PostgreSQL task API for teams</h1>
+          <h1 id="hero-h">PostgreSQL <span class="hl">task API</span> for teams</h1>
           <p class="hero__lead">Multi-tenant workspaces isolated across Zod schemas, central RBAC policies, and PostgreSQL row-level security. 78 tests pass against real Postgres.</p>
         </div>
 
@@ -656,7 +667,7 @@
   </section>
 
   <!-- SCREEN 5: STATEMENT MOMENT (letters-assemble) -->
-  <section class="section statement" id="isolation" data-moment="letters-assemble" data-moment-opts='{"spread": 1}' aria-labelledby="isolation-h">
+  <section class="section statement ground-brand" id="isolation" data-moment="letters-assemble" data-moment-opts='{"spread": 1}' aria-labelledby="isolation-h">
     <div class="wrap">
       <h2 class="mo-la__type" id="isolation-h">Postgres stops the leak</h2>
       <p class="mo-la__sub">If an application handler omits an authorization check, PostgreSQL FORCE ROW LEVEL SECURITY and the NOBYPASSRLS runtime role isolate tenant rows inside the transaction.</p>
